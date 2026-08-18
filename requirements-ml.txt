@@ -1,0 +1,28 @@
+# OPTIONAL machine-learning extras. Deliberately NOT in requirements.txt.
+#
+# The API, solver, execution engine and kill switch do not need any of this, and
+# torch would add ~1 GB to the Docker image for code that only runs when a human
+# is drafting a record or reading a statute. Install it into your local venv
+# only, and run these models on the host rather than in a container.
+#
+#   # torch MUST come from the CPU index — the default PyPI wheel drags in ~2.5 GB
+#   # of CUDA libraries that an Iris Xe cannot use.
+#   pip install -r requirements-ml.txt --extra-index-url https://download.pytorch.org/whl/cpu
+#
+# Point the weight cache OUTSIDE OneDrive first, or several GB will sync:
+#   [Environment]::SetEnvironmentVariable("HF_HOME", "C:\hf-cache", "User")
+#
+# Nothing here may produce a number the system acts on. Both models are used to
+# help a human read faster:
+#   * gliner            -> span extraction; every value is a verified substring
+#                          of the source text, with character offsets
+#   * sentence-transformers -> retrieval over legal_corpus; returns passages, and
+#                          generates no prose at all
+
+torch>=2.4,<3          # CPU build only
+transformers>=4.44,<5
+gliner>=0.2.13,<1
+sentence-transformers>=3.1,<6
+# Xet-backed repos (both models below are) fall back to plain HTTP without this,
+# which makes the first download noticeably slower.
+hf_xet>=1.0,<2

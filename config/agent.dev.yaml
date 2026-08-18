@@ -1,0 +1,94 @@
+# DEV configuration — for exercising the machinery, not for making money.
+#
+# ================================ WARNING ================================
+# Amounts recorded under this config are TYPED IN BY A HUMAN, not observed from
+# a real settlement. Nothing in a dev database is a financial record.
+#
+# Use it with AGENT_ENVIRONMENT=dev and a dev DATABASE_URL. The first process to
+# touch a database claims it (see app/environment.py); a prod process is then
+# refused on that database, and vice versa.
+# ========================================================================
+#
+# Differences from config/agent.yaml, all chosen so the guards are observable in
+# minutes rather than weeks:
+#   * no_viable_strategy_weeks: 1  -> watch the kill switch fire after one cycle
+#   * minimum_capital_floor_usd: 1 -> leaves room to see a loss without halting
+#   * mandatory_approval_weeks: 0  -> lets you test the relax path deliberately
+# The HARD caps are untouched: the $3 first-deployment ceiling and the stage
+# ordering are module constants in app/execution/staging.py and no config can
+# move them.
+
+agent:
+  hard_deadline: "2026-12-31T23:59:59+05:30"
+  minimum_capital_floor_usd: 1
+  max_weekly_time_hrs: 20
+  risk_aversion_lambda: 0.5
+  no_viable_strategy_weeks: 1
+
+capital_pool:
+  starting_usd: 10
+  reserved_for_taxes_pct: 0.3
+  personas:
+    - name: "person_a"
+      jurisdiction: "IN"
+      # Dev values come from the environment only. There is deliberately no SSM
+      # fallback here: a dev process must never read a production parameter.
+      pan: "ENV:PAN_A"
+      bank: "ENV:BANK_A"
+    - name: "person_b"
+      jurisdiction: "IN"
+      pan: "ENV:PAN_B"
+      bank: "ENV:BANK_B"
+
+time_pool:
+  weekly_hrs: 20
+  person_a_hrs: 10
+  person_b_hrs: 10
+
+legal:
+  jurisdictions: ["IN", "US"]
+  require_human_review_on: ["AMBIGUOUS", "CONDITIONAL"]
+
+scanners:
+  capital_yield:
+    enabled: true
+    min_confidence: 0.7
+    sources: ["MANUAL_ENTRY"]
+  time_labor:
+    enabled: true
+    min_confidence: 0.3
+    platforms: ["upwork", "fiverr"]
+    sources: ["MANUAL_ENTRY"]
+    skills:
+      person_a:
+        - { skill: "python", min_hourly_usd: 12, proficiency: 0.8 }
+        - { skill: "data-cleanup", min_hourly_usd: 8, proficiency: 0.7 }
+      person_b:
+        - { skill: "writing", min_hourly_usd: 8, proficiency: 0.7 }
+        - { skill: "research", min_hourly_usd: 8, proficiency: 0.6 }
+  arbitrage:
+    # Still off. There is no arbitrage data source to exercise, in any
+    # environment, so turning it on in dev would only show you a disabled scanner.
+    enabled: false
+    min_capital_usd: 50
+
+execution:
+  staging:
+    max_first_deployment_usd: 3
+    require_human_approval: true
+  production:
+    max_position_usd: 100
+    daily_loss_cap_usd: 10
+    kill_switch_enabled: true
+
+orchestrator:
+  # 0 so you can test what happens when the flag is legitimately lowered. In
+  # prod this is 4 and lowering it also needs --i-have-reviewed-the-audit-log.
+  mandatory_approval_weeks: 0
+  approve_every_execution: true
+
+tax:
+  reviewed_by_professional: false
+  default_rate_pct_by_jurisdiction:
+    IN: 30.0
+    US: 24.0

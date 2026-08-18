@@ -1,0 +1,37 @@
+# MANUAL_ENTRY store — real, human-observed offers only.
+#
+# EMPTY BY DESIGN. Nothing in this repository writes example offers here.
+# Adding a record is a factual claim: "I personally saw this, at this URL, at
+# this time." Validation rejects anything without observed_at (tz-aware),
+# observed_by, source_url and confidence.
+#
+# Append via the admin API (recommended, validates before writing):
+#   curl -X POST localhost:8000/admin/manual-offers/capital_yield \
+#        -H 'content-type: application/json' -d @offer.json
+# ...or edit this file by hand and re-run the scan.
+
+version: 1
+
+# --- Phase 1: capital-consuming offers -----------------------------------
+# Required: id, title, kind, jurisdiction, person, capital_required_usd,
+#           horizon_days, confidence, observed_at, observed_by, source_url,
+#           and exactly one of payout_usd | apy_pct.
+# kind: BANK_BONUS | SIGNUP_BONUS | REFERRAL | FD | HYSA | STAKING | LENDING | MMF
+# STAKING/LENDING/MMF additionally require return_stddev_usd.
+capital_yield_offers: []
+
+# --- Phase 2: hour-consuming offers --------------------------------------
+# Required: id, title, jurisdiction, person, time_required_hrs, horizon_days,
+#           confidence, platform_fee_pct, return_stddev_usd, observed_at,
+#           observed_by, source_url, and exactly one of
+#           payout_usd | hourly_rate_usd.
+# capital_required_usd must be 0 or absent — hours are not capital.
+time_labor_offers: []
+
+# --- Operator-configured live endpoints (Phase 1, off by default) --------
+# Only add an endpoint whose meaning you have personally verified.
+http_json_rate_sources: []
+
+# --- Operator-written Upwork GraphQL queries (Phase 2, off by default) ---
+# Requires UPWORK_API_TOKEN and approved API access. Scraping is prohibited.
+upwork_api_queries: []

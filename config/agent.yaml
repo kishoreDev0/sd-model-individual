@@ -1,0 +1,97 @@
+# Autonomous Income Agent — PRODUCTION configuration.
+#
+# For dev, use config/agent.dev.yaml with AGENT_ENVIRONMENT=dev.
+#
+# Secrets are NEVER stored here. A secret value is a reference: a "|"-separated
+# chain of sources tried left to right (see app/secret_sources.py).
+#
+#   ENV:NAME    the process environment
+#   SSM:/path   AWS Systems Manager Parameter Store, decrypted
+#
+# The chain below means: use the env var if it is set (handy for a local run
+# against a prod-shaped config), otherwise read Parameter Store. If every source
+# fails, the field is left UNSET and execution is blocked — there is no fallback
+# to a placeholder value. Check /health to see which source won.
+
+agent:
+  hard_deadline: "2026-12-31T23:59:59+05:30"
+  minimum_capital_floor_usd: 5
+  max_weekly_time_hrs: 20
+  risk_aversion_lambda: 0.5
+  # Kill-switch trigger: N consecutive weekly cycles with no feasible plan.
+  no_viable_strategy_weeks: 4
+
+capital_pool:
+  starting_usd: 10
+  reserved_for_taxes_pct: 0.3
+  personas:
+    - name: "person_a"
+      jurisdiction: "IN"
+      pan: "ENV:PAN_A|SSM:/income-agent/prod/person_a/pan"
+      bank: "ENV:BANK_A|SSM:/income-agent/prod/person_a/bank"
+    - name: "person_b"
+      jurisdiction: "IN"
+      pan: "ENV:PAN_B|SSM:/income-agent/prod/person_b/pan"
+      bank: "ENV:BANK_B|SSM:/income-agent/prod/person_b/bank"
+
+time_pool:
+  weekly_hrs: 20
+  person_a_hrs: 10
+  person_b_hrs: 10
+
+legal:
+  jurisdictions: ["IN", "US"]
+  require_human_review_on: ["AMBIGUOUS", "CONDITIONAL"]
+
+scanners:
+  capital_yield:
+    enabled: true
+    min_confidence: 0.7
+    # Only MANUAL_ENTRY is wired to a verified source today. See
+    # app/scanners/capital_yield.py for what each source requires before it
+    # may be switched on.
+    sources: ["MANUAL_ENTRY"]
+  time_labor:
+    enabled: true
+    min_confidence: 0.3
+    platforms: ["upwork", "fiverr"]
+    # Upwork: official API only (scraping breaches ToS) — add "UPWORK_API" here
+    # once UPWORK_API_TOKEN exists. Fiverr: no adapter is possible, see
+    # docs/PLATFORM_TOS.md. Until then MANUAL_ENTRY is the only live source.
+    sources: ["MANUAL_ENTRY"]
+    # Skills graph — human-authored. A gig whose required skills are not listed
+    # here for the named person is rejected, and min_hourly_usd is a hard floor
+    # on the NET effective rate after platform fees.
+    skills:
+      person_a:
+        - { skill: "python", min_hourly_usd: 12, proficiency: 0.8 }
+        - { skill: "data-cleanup", min_hourly_usd: 8, proficiency: 0.7 }
+      person_b:
+        - { skill: "writing", min_hourly_usd: 8, proficiency: 0.7 }
+        - { skill: "research", min_hourly_usd: 8, proficiency: 0.6 }
+  arbitrage:
+    enabled: false # enable only after capital > $50
+    min_capital_usd: 50
+
+execution:
+  staging:
+    max_first_deployment_usd: 3
+    require_human_approval: true
+  production:
+    max_position_usd: 100
+    daily_loss_cap_usd: 10
+    kill_switch_enabled: true
+
+orchestrator:
+  # Cannot be lowered below this many completed weekly cycles without also
+  # passing --i-have-reviewed-the-audit-log to the CLI. See app/orchestrator.
+  mandatory_approval_weeks: 4
+  approve_every_execution: true
+
+tax:
+  # FIRST-PASS ESTIMATE ONLY. Not tax advice. Must be reviewed by a qualified
+  # CA/accountant before any filing. See app/tax/estimator.py.
+  reviewed_by_professional: false
+  default_rate_pct_by_jurisdiction:
+    IN: 30.0
+    US: 24.0

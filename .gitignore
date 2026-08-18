@@ -1,0 +1,26 @@
+.env
+.env.dev
+.env.prod
+data_dev/
+venv/
+
+# React console: source lives in ui/, the build output does not belong in git.
+# The Docker image builds it in a node stage; locally run `npm --prefix ui run build`.
+ui/node_modules/
+ui/dist/
+app/static/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Real observed offers, encrypted secrets and kill-switch artefacts.
+data/secrets.json
+data/secrets.tmp
+data/killswitch/
+data/*.local.yaml
+
+# Never commit these even by accident.
+*.pem
+*.key

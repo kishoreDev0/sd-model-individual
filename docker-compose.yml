@@ -1,0 +1,95 @@
+name: income-agent
+
+services:
+  # `restart: unless-stopped` on the long-running services so a Docker Desktop
+  # restart or a laptop reboot brings the stack back without you re-running
+  # `up -d`. It does NOT protect against containers being *removed* (a prune or a
+  # Docker Desktop "Clean / Purge data") — nothing can. Volumes survive that, so
+  # the recovery is still just `docker compose up -d`.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agent}
+      # Single source of truth for the database name. The healthcheck and every
+      # DATABASE_URL below read the same variable, so a dev override that changes
+      # the database cannot leave the healthcheck probing the prod name.
+      POSTGRES_DB: ${POSTGRES_DB:-income_agent}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d ${POSTGRES_DB:-income_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    command: alembic upgrade head
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./data:/app/data
+
+  # The kill switch runs as its own process so that a crashed or wedged API
+  # cannot take the safety net down with it.
+  killswitch:
+    build: .
+    command: python -m app.cli killswitch watch --interval 300
+    # The image's HEALTHCHECK curls /health, but this container runs no web
+    # server — it would always report unhealthy. Liveness is handled by
+    # restart: unless-stopped instead. Note the daemon exits deliberately once it
+    # has fired, and a fired halt is recorded in kill_switch_log.
+    healthcheck:
+      disable: true
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+volumes:
+  pgdata:

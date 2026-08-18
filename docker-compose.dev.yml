@@ -1,0 +1,88 @@
+# Dev override. Use with:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev up -d
+#
+# Differences that matter:
+#   * a SEPARATE database name and volume, so dev rows can never sit in the prod
+#     database. The deployment marker in app/environment.py enforces this even if
+#     you get the URL wrong.
+#   * AGENT_ENVIRONMENT=dev, which stamps every tax report DEV — SYNTHETIC DATA
+#     and changes the live-run confirmation phrase.
+#   * config/agent.dev.yaml, whose guards trip in one cycle instead of four.
+#   * different host ports, so a dev stack and a prod stack can run side by side.
+
+# `!override` on each ports list matters: Compose MERGES sequences by default, so
+# without it the dev stack would try to publish the base file's 5432/6379/8000 as
+# well and collide with a running prod stack.
+
+services:
+  postgres:
+    # POSTGRES_DB is NOT set here. It comes from POSTGRES_DB in .env.dev via
+    # ${} substitution, which the base file also uses for the healthcheck and
+    # every DATABASE_URL. Setting it here would leave the base healthcheck
+    # probing `income_agent` on a server that only has `income_agent_dev`, which
+    # is exactly the drift this arrangement removes.
+    ports: !override
+      - "5433:5432"
+    volumes: !override
+      - pgdata_dev:/var/lib/postgresql/data
+
+  redis:
+    ports: !override
+      - "6380:6379"
+
+  migrate:
+    # `--env-file .env.dev` only feeds ${VAR} substitution in this file; the
+    # container's own env comes from env_file, which must be overridden too or it
+    # would keep loading the production .env.
+    env_file: !override
+      - .env.dev
+    environment:
+      AGENT_ENVIRONMENT: dev
+      AGENT_CONFIG: config/agent.dev.yaml
+      # Still set explicitly: `environment` beats `env_file`, and .env.dev's
+      # DATABASE_URL points at localhost:5433 for host-side CLI use, which is
+      # wrong from inside the network.
+      DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent_dev}
+    volumes: !override
+      - ./data_dev:/app/data
+
+  api:
+    # `--env-file .env.dev` only feeds ${VAR} substitution in this file; the
+    # container's own env comes from env_file, which must be overridden too or it
+    # would keep loading the production .env.
+    env_file: !override
+      - .env.dev
+    environment:
+      AGENT_ENVIRONMENT: dev
+      AGENT_CONFIG: config/agent.dev.yaml
+      # Still set explicitly: `environment` beats `env_file`, and .env.dev's
+      # DATABASE_URL points at localhost:5433 for host-side CLI use, which is
+      # wrong from inside the network.
+      DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent_dev}
+      REDIS_URL: redis://redis:6379/0
+    ports: !override
+      - "8001:8000"
+    volumes: !override
+      - ./data_dev:/app/data
+
+  killswitch:
+    # `--env-file .env.dev` only feeds ${VAR} substitution in this file; the
+    # container's own env comes from env_file, which must be overridden too or it
+    # would keep loading the production .env.
+    env_file: !override
+      - .env.dev
+    environment:
+      AGENT_ENVIRONMENT: dev
+      AGENT_CONFIG: config/agent.dev.yaml
+      # Still set explicitly: `environment` beats `env_file`, and .env.dev's
+      # DATABASE_URL points at localhost:5433 for host-side CLI use, which is
+      # wrong from inside the network.
+      DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent_dev}
+    # Tighter loop so you can watch it react during a session.
+    command: python -m app.cli killswitch watch --interval 30
+    volumes:
+      - ./data_dev:/app/data
+
+volumes:
+  pgdata_dev:

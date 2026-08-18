@@ -1,0 +1,48 @@
+# Human-authored legal rules.
+#
+# ============================ READ THIS FIRST ============================
+# This file is EMPTY BY DESIGN. Nothing in this codebase may write to it.
+#
+# The legal gate matches a strategy against the rules below. With no rules,
+# every strategy resolves to legal_status: UNREVIEWED, which the gate treats
+# exactly as strictly as AMBIGUOUS: it cannot execute without an explicit human
+# approval recorded against it. That is the correct starting state.
+#
+# To add a rule you must:
+#   1. Read the actual primary source (see app/legal/corpus.py SOURCE_REGISTRY).
+#   2. Ingest that text into the legal_corpus table so the citation resolves:
+#        POST /legal/corpus  (or LegalCorpus.ingest_file)
+#   3. Write the rule here, citing the exact section/circular you relied on.
+#   4. Have a qualified lawyer review it. Set reviewed_by to their name.
+#
+# The gate REJECTS any rule whose `citations` do not resolve to an ingested
+# corpus document, and any rule with status CLEAR that has no `reviewed_by`.
+# A rule is not a legal opinion — it is a record of one.
+# ========================================================================
+
+version: 1
+
+rules: []
+
+# ---------------------------- TEMPLATE ----------------------------------
+# Copy this shape. The values below are placeholders showing the SCHEMA, not
+# legal determinations — do not uncomment as-is.
+#
+# rules:
+#   - id: "<short-stable-id>"
+#     jurisdiction: "IN"                  # must be in legal.jurisdictions
+#     # Matched against StrategySpec.scanner and .strategy_key (regex, optional)
+#     match:
+#       scanner: "capital_yield"
+#       strategy_key_pattern: "^bank_bonus:"
+#     status: "CONDITIONAL"               # CLEAR | CONDITIONAL | AMBIGUOUS | PROHIBITED
+#     # For CONDITIONAL: each condition must be confirmed by a human at approval
+#     # time. The gate lists them verbatim in the approval request.
+#     conditions:
+#       - "<the specific factual condition the source makes the treatment depend on>"
+#     citations:
+#       - "<exact citation string of an INGESTED corpus document>"
+#     notes: "<what the source says, in the source's own terms>"
+#     reviewed_by: "<lawyer name>"        # required for status CLEAR
+#     reviewed_at: "2026-01-01T00:00:00+05:30"
+# ------------------------------------------------------------------------
