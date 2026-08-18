@@ -16,7 +16,7 @@ export function Header(
   const env = health?.deployment?.environment
   return (
     <header className="bar">
-      <h1>Income Agent</h1>
+      <h1>Num - Del</h1>
       {env && <Badge tone={env === 'dev' ? 'warn' : 'ok'}>{env}</Badge>}
       {health && <Badge tone={STATUS_TONE[health.status] ?? 'warn'}>{health.status}</Badge>}
       {health?.components?.kill_switch?.halted && <Badge tone="bad">halted</Badge>}

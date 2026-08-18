@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
@@ -356,7 +356,47 @@ def ledger(session: Session = Depends(db)) -> dict:
     }
 
 
-# ------------------------------------------------------------------- console ----
+# -------------------------------------- local agent -----------------------------------------
+class AgentRun(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
+
+
+@app.get("/agent/health")
+def agent_health() -> dict:
+    """Is the local model runtime up? No remote fallback exists."""
+    from app.agent import llm
+
+    return llm.health()
+
+
+@app.post("/agent/run")
+def agent_run(req: AgentRun, session: Session = Depends(db)):
+    """Stream the agent's trace as server-sent events.
+
+    Read-only: the agent's tools search the legal corpus and read status. It
+    cannot execute, approve, or classify — see app/agent/tools.py.
+    """
+    from app.agent.loop import run_agent
+
+    config = get_config()
+
+    def stream():
+        try:
+            for event in run_agent(config, session, req.question):
+                yield event.sse()
+        except Exception as exc:  # never leave the UI hanging on an open stream
+            from app.agent import events as ev
+
+            yield ev.error(f"{type(exc).__name__}: {exc}").sse()
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# ---------------------------------------------------- console ----
 # The React SPA, built by `npm --prefix ui run build` into app/static. Mounted
 # last so it cannot shadow an API route.
 #

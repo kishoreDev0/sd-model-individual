@@ -56,6 +56,13 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent}
       REDIS_URL: redis://redis:6379/0
+      # The local model runs on the host, not in this image. Ollama is never
+      # bundled here — it would mean shipping a multi-GB runtime for something
+      # the operator already has installed.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      AGENT_LOCAL_MODEL: ${AGENT_LOCAL_MODEL:-qwen3:4b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
     depends_on:

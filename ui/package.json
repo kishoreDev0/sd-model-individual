@@ -10,10 +10,37 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@radix-ui/react-use-controllable-state": "^1.2.6",
+    "@streamdown/cjk": "^1.0.3",
+    "@streamdown/code": "^1.1.1",
+    "@streamdown/math": "^1.0.2",
+    "@streamdown/mermaid": "^1.0.2",
+    "@tailwindcss/vite": "^4.3.3",
+    "ai": "^7.0.66",
+    "ansi-to-react": "^6.2.6",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "lucide-react": "^1.31.0",
+    "motion": "^13.1.0",
+    "nanoid": "^6.0.1",
+    "radix-ui": "^1.6.7",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "shiki": "^4.4.3",
+    "streamdown": "^2.5.0",
+    "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4.3.3",
+    "use-stick-to-bottom": "^1.1.6"
+  },
+  "comments": {
+    "overrides": "streamdown pulls shiki 4.x while @streamdown/code pins 3.x. Two copies means two incompatible sets of shiki types, and the generated reasoning/message components fail to type-check. Force one version. (npm rejects a '//' key inside overrides, so the note lives here.)"
+  },
+  "overrides": {
+    "shiki": "$shiki"
   },
   "devDependencies": {
+    "@types/node": "^26.2.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",

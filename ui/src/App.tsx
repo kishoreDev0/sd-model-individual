@@ -7,6 +7,7 @@ import { ScannersCard } from './components/Scanners'
 import {
   AutonomyCard, CapitalCard, CyclesCard, KillSwitchCard, LegalCard, TaxCard, TimeCard,
 } from './components/panels'
+import { AgentTrace } from './agent/AgentTrace'
 import { useAgent } from './useAgent'
 
 const CONFIRM_PHRASE = 'FIRE-THE-KILL-SWITCH'
@@ -60,6 +61,7 @@ export default function App() {
         )}
 
         <div className="grid">
+          <AgentTrace />
           <CapitalCard status={data.status} />
           <TimeCard status={data.status} />
           <KillSwitchCard status={data.status} onFire={() => void fireKillSwitch()} />

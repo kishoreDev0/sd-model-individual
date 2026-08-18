@@ -58,6 +58,35 @@ These are enforced by code and asserted by [tests/test_design_rules.py](tests/te
 
 ---
 
+## The console
+
+A React + TypeScript SPA at **`/ui`**, built by Vite and served by FastAPI.
+
+| | |
+|---|---|
+| dev | http://localhost:8001/ui/ |
+| prod | http://localhost:8000/ui/ |
+
+It shows capital and hours, kill-switch conditions, autonomy stage and track
+record, pending approvals, scanner output, legal-gate health, the tax estimate and
+recent cycles. You can **record a real observed offer**, **approve or reject** a
+pending decision (with the outcome you actually observed), run a **dry-run cycle**,
+and **fire the kill switch**.
+
+It cannot execute live. There is no HTTP route to live execution, the API client
+has no method for it, and two tests enforce that — one against the OpenAPI schema,
+one against the built JS bundle.
+
+```bash
+# hot-reload against a running stack (proxies to :8001 by default)
+npm --prefix ui install
+npm --prefix ui run dev            # http://localhost:5173
+VITE_API_TARGET=http://localhost:8000 npm --prefix ui run dev   # against prod
+
+# production build — Docker does this itself in a node stage
+npm --prefix ui run build          # -> app/static/, gitignored
+```
+
 ## Two deployments
 
 `AGENT_ENVIRONMENT` is `dev` or `prod`, and **defaults to `prod`** when unset —
