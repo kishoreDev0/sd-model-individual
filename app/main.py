@@ -359,14 +359,29 @@ def ledger(session: Session = Depends(db)) -> dict:
 # -------------------------------------- local agent -----------------------------------------
 class AgentRun(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
+    # Explore / Earn — deliberately not dev/prod, which already means "which
+    # database am I writing to". Anything unrecognised falls back to Explore,
+    # the mode that spends nothing.
+    mode: str = Field(default="explore")
 
 
 @app.get("/agent/health")
 def agent_health() -> dict:
     """Is the local model runtime up? No remote fallback exists."""
     from app.agent import llm
+    from app.agent import modes
 
-    return llm.health()
+    out = llm.health()
+    out["modes"] = [
+        {
+            "key": spec.key,
+            "label": spec.label,
+            "blurb": spec.blurb,
+            "web_access": spec.web_access,
+        }
+        for spec in modes.SPECS.values()
+    ]
+    return out
 
 
 @app.post("/agent/run")
@@ -382,7 +397,7 @@ def agent_run(req: AgentRun, session: Session = Depends(db)):
 
     def stream():
         try:
-            for event in run_agent(config, session, req.question):
+            for event in run_agent(config, session, req.question, req.mode):
                 yield event.sse()
         except Exception as exc:  # never leave the UI hanging on an open stream
             from app.agent import events as ev

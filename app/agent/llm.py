@@ -4,9 +4,19 @@ No hosted API, no key, no egress. If Ollama is not running, the agent reports
 that plainly rather than falling back to anything remote.
 
 Ollama's /api/chat streams NDJSON. With `tools` supplied, a chunk may carry
-`message.tool_calls` instead of content. Qwen3 wraps reasoning in <think>…</think>
-inside the content stream, so this module splits that out into thinking deltas —
-that split is what lets the UI show reasoning separately from the answer.
+`message.tool_calls` instead of content.
+
+Reasoning arrives one of two ways, and we handle both:
+
+* **`message.thinking`** — current Ollama builds split reasoning into its own
+  field. Measured on qwen3:4b here: 197 of 199 frames were `thinking` and
+  exactly one was `content`. Reading only `content` means the stream looks dead
+  for the entire reasoning phase, which is most of the wall clock.
+* **`<think>…</think>` inside `message.content`** — older builds, and models
+  Ollama does not recognise as reasoning models, inline it instead.
+
+Both feed the same thinking-delta channel, so the UI shows live progress either
+way and does not care which build is installed.
 """
 
 from __future__ import annotations
@@ -133,6 +143,14 @@ def chat(
         "stream": True,
         "options": {"temperature": temperature, "num_ctx": num_ctx},
     }
+    # Leave thinking ON. It looks like the expensive option and is not: measured
+    # here on qwen3:4b with the Explore prompt, first tool call came at 67s with
+    # thinking on versus 174s with it off. Disabling it does not stop the model
+    # reasoning — it just relocates the reasoning into `content`, so you pay for
+    # it twice: slower, and it lands in the answer the operator reads.
+    # AGENT_THINK=0 exists to re-test that on another model, not as a speed-up.
+    if os.environ.get("AGENT_THINK", "1").strip().lower() in {"0", "false", "no"}:
+        payload["think"] = False
     if tools:
         payload["tools"] = tools
 
@@ -158,7 +176,11 @@ def chat(
                 message = frame.get("message") or {}
                 calls = message.get("tool_calls") or []
                 content = message.get("content") or ""
-                thought, visible = splitter.feed(content) if content else ("", "")
+                # Server-split reasoning (current builds) and inline <think>
+                # tags (older builds) both land in `thought`.
+                thought = message.get("thinking") or ""
+                inline_thought, visible = splitter.feed(content) if content else ("", "")
+                thought += inline_thought
                 if thought or visible or calls:
                     yield Chunk(thinking=thought, text=visible, tool_calls=calls)
                 if frame.get("done"):

@@ -192,11 +192,94 @@ def get_agent_status(config: AppConfig, session: Session) -> dict:
     }
 
 
+# -------------------------------------------------------------- web access --
+def web_search(query: str, max_results: int = 6) -> dict:
+    """Search the open web via DuckDuckGo.
+
+    This is the one tool that sends anything off the machine. It transmits the
+    query text only — never PAN, bank details, or ledger figures, none of which
+    are reachable from here. Enabled in Explore mode; off in Earn mode.
+    """
+    try:
+        from ddgs import DDGS
+    except ImportError:
+        try:
+            from duckduckgo_search import DDGS  # older package name
+        except ImportError:
+            return {
+                "available": False,
+                "note": (
+                    "Web search is not installed. Run: pip install ddgs — until "
+                    "then answer only from the ingested corpus, and say that the "
+                    "web was not consulted."
+                ),
+            }
+    try:
+        with DDGS() as ddgs:
+            hits = list(ddgs.text(query, max_results=max(1, min(int(max_results), 10))))
+    except Exception as exc:
+        return {
+            "available": False,
+            "note": f"Web search failed ({type(exc).__name__}: {exc}). Do not guess.",
+        }
+
+    return {
+        "available": True,
+        "query": query,
+        "results": [
+            {
+                "title": h.get("title", ""),
+                "url": h.get("href") or h.get("link", ""),
+                "snippet": (h.get("body") or "")[:600],
+            }
+            for h in hits
+        ],
+        "caveat": (
+            "Search snippets are unverified third-party text. Treat any figure "
+            "here as a claim to check, not a fact to act on."
+        ),
+    }
+
+
 # ---------------------------------------------------------------- registry --
-def build_tools(config: AppConfig, session: Session) -> dict[str, Tool]:
+def build_tools(
+    config: AppConfig, session: Session, *, web_access: bool = False
+) -> dict[str, Tool]:
+    web_tools = (
+        [
+            Tool(
+                name="web_search",
+                description=(
+                    "Search the open web for concrete, current earning opportunities "
+                    "— rates, offers, payouts, eligibility rules. Use it when the "
+                    "ingested corpus cannot answer. Results are unverified claims "
+                    "from third parties, so quote them as claims, never as facts."
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "query": {
+                            "type": "string",
+                            "description": "What to search for, as you would type it.",
+                        },
+                        "max_results": {
+                            "type": "integer",
+                            "description": "How many results to return (default 6, max 10).",
+                        },
+                    },
+                    "required": ["query"],
+                },
+                run=lambda query, max_results=6: web_search(query, max_results),
+            )
+        ]
+        if web_access
+        else []
+    )
+
     return {
         t.name: t
-        for t in [
+        for t in web_tools
+        + [
             Tool(
                 name="search_legal_corpus",
                 description=(

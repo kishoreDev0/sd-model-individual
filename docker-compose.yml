@@ -1,10 +1,10 @@
-name: income-agent
+﻿name: income-agent
 
 services:
   # `restart: unless-stopped` on the long-running services so a Docker Desktop
   # restart or a laptop reboot brings the stack back without you re-running
   # `up -d`. It does NOT protect against containers being *removed* (a prune or a
-  # Docker Desktop "Clean / Purge data") — nothing can. Volumes survive that, so
+  # Docker Desktop "Clean / Purge data") â€” nothing can. Volumes survive that, so
   # the recovery is still just `docker compose up -d`.
   postgres:
     image: postgres:16-alpine
@@ -57,10 +57,11 @@ services:
       DATABASE_URL: postgresql+psycopg2://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/${POSTGRES_DB:-income_agent}
       REDIS_URL: redis://redis:6379/0
       # The local model runs on the host, not in this image. Ollama is never
-      # bundled here — it would mean shipping a multi-GB runtime for something
+      # bundled here â€” it would mean shipping a multi-GB runtime for something
       # the operator already has installed.
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       AGENT_LOCAL_MODEL: ${AGENT_LOCAL_MODEL:-qwen3:4b}
+      AGENT_RUN_BUDGET_S: ${AGENT_RUN_BUDGET_S:-900}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -81,7 +82,7 @@ services:
     build: .
     command: python -m app.cli killswitch watch --interval 300
     # The image's HEALTHCHECK curls /health, but this container runs no web
-    # server — it would always report unhealthy. Liveness is handled by
+    # server â€” it would always report unhealthy. Liveness is handled by
     # restart: unless-stopped instead. Note the daemon exits deliberately once it
     # has fired, and a fired halt is recorded in kill_switch_log.
     healthcheck:
@@ -100,3 +101,4 @@ services:
 
 volumes:
   pgdata:
+

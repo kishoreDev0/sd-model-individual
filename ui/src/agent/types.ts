@@ -1,5 +1,27 @@
 /** Trace events streamed by POST /agent/run. Mirrors app/agent/events.py. */
 
+/** What the operator is asked to do. Not dev/prod — that pair already names
+ *  which database is live, and reusing it here would eventually get real money
+ *  spent by someone who thought they were in a sandbox. */
+export type AgentMode = 'explore' | 'earn'
+
+/** Simple hides every JSON blob and raw log; Detailed is the full trace. */
+export type LogView = 'simple' | 'detailed'
+
+export interface ModeInfo {
+  key: AgentMode
+  label: string
+  blurb: string
+  web_access: boolean
+}
+
+/** One plain-English sentence, the only thing Simple view renders. */
+export interface Narration {
+  at: string
+  text: string
+  kind: 'start' | 'step' | 'tool' | 'result' | 'sources' | 'done' | 'error'
+}
+
 export type TraceEventType =
   | 'run.started'
   | 'step'
@@ -55,6 +77,7 @@ export interface AgentHealth {
   installed?: string[]
   error?: string
   hint?: string | null
+  modes?: ModeInfo[]
 }
 
 /** Everything the trace view renders, accumulated from the event stream. */
@@ -62,6 +85,9 @@ export interface RunState {
   status: 'idle' | 'running' | 'finished' | 'error'
   question: string
   model: string
+  mode: AgentMode
+  /** Plain-English feed, built from the `plain` field every event carries. */
+  narration: Narration[]
   steps: AgentStep[]
   thinking: string
   answer: string
@@ -78,6 +104,8 @@ export const EMPTY_RUN: RunState = {
   status: 'idle',
   question: '',
   model: '',
+  mode: 'explore',
+  narration: [],
   steps: [],
   thinking: '',
   answer: '',

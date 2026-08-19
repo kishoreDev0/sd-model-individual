@@ -1,5 +1,24 @@
 import { useCallback, useRef, useState } from 'react'
-import { EMPTY_RUN, type LogLine, type RunState, type StepStatus, type TraceEvent } from './types'
+import {
+  EMPTY_RUN,
+  type AgentMode,
+  type LogLine,
+  type Narration,
+  type RunState,
+  type StepStatus,
+  type TraceEvent,
+} from './types'
+
+/** Maps an event type onto the narration kind the Simple feed colours by. */
+const NARRATION_KIND: Record<string, Narration['kind']> = {
+  'run.started': 'start',
+  step: 'step',
+  'tool.call': 'tool',
+  'tool.result': 'result',
+  sources: 'sources',
+  'run.finished': 'done',
+  'run.error': 'error',
+}
 
 /**
  * Drives POST /agent/run and folds its SSE stream into render state.
@@ -19,19 +38,19 @@ export function useAgentRun() {
     setRun((r) => (r.status === 'running' ? { ...r, status: 'finished' } : r))
   }, [])
 
-  const start = useCallback(async (question: string) => {
+  const start = useCallback(async (question: string, mode: AgentMode = 'explore') => {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
 
-    setRun({ ...EMPTY_RUN, status: 'running', question })
+    setRun({ ...EMPTY_RUN, status: 'running', question, mode })
 
     let response: Response
     try {
       response = await fetch('/agent/run', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question, mode }),
         signal: controller.signal,
       })
     } catch (e) {
@@ -82,6 +101,19 @@ export function useAgentRun() {
 }
 
 function apply(state: RunState, event: TraceEvent): RunState {
+  // Every event may carry one plain sentence. Collect it first, so Simple view
+  // stays complete no matter which branch below handles the structured payload.
+  const plain = typeof event.plain === 'string' ? event.plain.trim() : ''
+  if (plain) {
+    const kind = NARRATION_KIND[event.type] ?? 'step'
+    const last = state.narration[state.narration.length - 1]
+    // Steps fire twice (active, then complete) with the same sentence; showing
+    // it twice reads like the agent repeated itself.
+    if (!last || last.text !== plain) {
+      state = { ...state, narration: [...state.narration, { at: event.at, text: plain, kind }] }
+    }
+  }
+
   switch (event.type) {
     case 'run.started':
       return { ...state, model: String(event.model ?? ''), status: 'running' }

@@ -3,6 +3,16 @@
 The UI renders these directly, so the vocabulary here *is* the UI contract:
 every step the model takes has to be expressible as one of these, or it happens
 invisibly — which defeats the point.
+
+Every event carries two descriptions of the same moment:
+
+* the structured payload (tool arguments, raw JSON, timings) for **Detailed**
+  view, and
+* ``plain`` — one sentence of ordinary English for **Simple** view.
+
+Simple view renders *only* events that carry ``plain``. That is deliberate:
+adding an event without a plain sentence hides it from a non-technical operator,
+so writing the sentence is part of adding the event, not an afterthought.
 """
 
 from __future__ import annotations
@@ -19,7 +29,8 @@ EventType = Literal[
     "model.text",  # assistant text delta
     "tool.call",  # about to run a tool, with its input
     "tool.result",  # tool returned
-    "sources",  # corpus citations the run relied on
+    "sources",  # citations the run relied on
+    "candidates",  # income ideas the run surfaced, for human review
     "log",  # raw line for the terminal pane
     "run.finished",
     "run.error",
@@ -42,16 +53,24 @@ class TraceEvent:
         return f"data: {payload}\n\n"
 
 
-def started(model: str, question: str) -> TraceEvent:
-    return TraceEvent("run.started", {"model": model, "question": question})
+def started(model: str, question: str, mode: str, plain: str) -> TraceEvent:
+    return TraceEvent(
+        "run.started",
+        {"model": model, "question": question, "mode": mode, "plain": plain},
+    )
 
 
-def step(label: str, status: str, description: str = "") -> TraceEvent:
+def step(label: str, status: str, description: str = "", plain: str = "") -> TraceEvent:
     """status: pending | active | complete — matches ChainOfThoughtStep."""
-    return TraceEvent("step", {"label": label, "status": status, "description": description})
+    return TraceEvent(
+        "step",
+        {"label": label, "status": status, "description": description, "plain": plain},
+    )
 
 
 def thinking(delta: str) -> TraceEvent:
+    # No plain text: raw reasoning is Detailed-only by design. Simple view says
+    # "thinking" via the active step instead of streaming half-formed thoughts.
     return TraceEvent("model.thinking", {"delta": delta})
 
 
@@ -59,30 +78,59 @@ def text(delta: str) -> TraceEvent:
     return TraceEvent("model.text", {"delta": delta})
 
 
-def tool_call(call_id: str, name: str, arguments: dict) -> TraceEvent:
-    return TraceEvent("tool.call", {"id": call_id, "name": name, "input": arguments})
-
-
-def tool_result(call_id: str, name: str, output: Any, seconds: float) -> TraceEvent:
+def tool_call(call_id: str, name: str, arguments: dict, plain: str) -> TraceEvent:
     return TraceEvent(
-        "tool.result", {"id": call_id, "name": name, "output": output, "seconds": round(seconds, 2)}
+        "tool.call", {"id": call_id, "name": name, "input": arguments, "plain": plain}
+    )
+
+
+def tool_result(
+    call_id: str, name: str, output: Any, seconds: float, plain: str
+) -> TraceEvent:
+    return TraceEvent(
+        "tool.result",
+        {
+            "id": call_id,
+            "name": name,
+            "output": output,
+            "seconds": round(seconds, 2),
+            "plain": plain,
+        },
     )
 
 
 def sources(items: list[dict]) -> TraceEvent:
-    return TraceEvent("sources", {"items": items})
-
-
-def log(line: str, level: str = "info") -> TraceEvent:
-    return TraceEvent("log", {"line": line, "level": level})
-
-
-def finished(summary: str, iterations: int, seconds: float) -> TraceEvent:
+    plural = "" if len(items) == 1 else "s"
     return TraceEvent(
-        "run.finished",
-        {"summary": summary, "iterations": iterations, "seconds": round(seconds, 2)},
+        "sources",
+        {"items": items, "plain": f"Relied on {len(items)} source{plural}."},
     )
 
 
-def error(message: str) -> TraceEvent:
-    return TraceEvent("run.error", {"message": message})
+def candidates(items: list[dict], plain: str) -> TraceEvent:
+    """Income ideas surfaced for a human to accept or reject."""
+    return TraceEvent("candidates", {"items": items, "plain": plain})
+
+
+def log(line: str, level: str = "info") -> TraceEvent:
+    # Terminal lines are Detailed-only: they are the raw log, and duplicating
+    # them into Simple view is exactly the noise Simple view exists to remove.
+    return TraceEvent("log", {"line": line, "level": level})
+
+
+def finished(summary: str, iterations: int, seconds: float, plain: str) -> TraceEvent:
+    return TraceEvent(
+        "run.finished",
+        {
+            "summary": summary,
+            "iterations": iterations,
+            "seconds": round(seconds, 2),
+            "plain": plain,
+        },
+    )
+
+
+def error(message: str, plain: str = "") -> TraceEvent:
+    return TraceEvent(
+        "run.error", {"message": message, "plain": plain or "Something went wrong."}
+    )
